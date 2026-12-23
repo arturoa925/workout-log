@@ -1,0 +1,161 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { WorkoutEditor } from "@/components/WorkoutEditor";
+import { createWorkout, listWorkouts } from "@/lib/db";
+import { formatDateLong, todayIso } from "@/lib/format";
+import type { Workout } from "@/lib/types";
+
+export function LogClient() {
+  const [workouts, setWorkouts] = useState<Workout[] | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [date, setDate] = useState(todayIso());
+  const [title, setTitle] = useState("");
+  const [error, setError] = useState("");
+  const [starting, setStarting] = useState(false);
+  const active = workouts?.find((workout) => workout.id === activeId) ?? null;
+  const sameDay =
+    workouts && active
+      ? workouts.filter((workout) => workout.date === active.date)
+      : [];
+
+  useEffect(() => {
+    let cancelled = false;
+    listWorkouts()
+      .then((items) => {
+        if (cancelled) return;
+        setWorkouts(items);
+        const today = todayIso();
+        const match = items.find((workout) => workout.date === today);
+        setActiveId(match?.id ?? null);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Could not load workouts");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function refresh(preferredId?: string) {
+    const items = await listWorkouts();
+    setWorkouts(items);
+    if (preferredId && items.some((workout) => workout.id === preferredId)) {
+      setActiveId(preferredId);
+      return;
+    }
+    const today = todayIso();
+    const match = items.find((workout) => workout.date === today);
+    setActiveId(match?.id ?? null);
+  }
+
+  return (
+    <main className="page">
+      <header className="page-header">
+        <p className="eyebrow">Today</p>
+        <h1>Workout Log</h1>
+      </header>
+      {error ? <p className="banner error">{error}</p> : null}
+      {activeId ? (
+        <>
+          {sameDay.length > 1 ? (
+            <div className="chips">
+              {sameDay.map((workout) => (
+                <button
+                  type="button"
+                  key={workout.id}
+                  className={workout.id === activeId ? "chip active" : "chip"}
+                  onClick={() => setActiveId(workout.id)}
+                >
+                  {workout.title || "Workout"}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <WorkoutEditor workoutId={activeId} />
+          <button
+            type="button"
+            className="btn secondary"
+            onClick={() => {
+              setActiveId(null);
+              setDate(todayIso());
+            }}
+          >
+            Start another workout
+          </button>
+        </>
+      ) : (
+        <section className="card stack">
+          <h2>Start a workout</h2>
+          <p className="muted">
+            Logs save on this device as you go, so a refresh will not wipe them.
+          </p>
+          <label className="field">
+            <span>Date</span>
+            <input
+              type="date"
+              value={date}
+              onChange={(event) => setDate(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span>Title</span>
+            <input
+              type="text"
+              value={title}
+              maxLength={80}
+              placeholder="Chest & Arms, Push…"
+              onChange={(event) => setTitle(event.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="btn"
+            disabled={starting}
+            onClick={() =>
+              void (async () => {
+                setStarting(true);
+                setError("");
+                try {
+                  const created = await createWorkout(date, title);
+                  setTitle("");
+                  await refresh(created.id);
+                } catch (err) {
+                  setError(
+                    err instanceof Error ? err.message : "Could not start workout",
+                  );
+                } finally {
+                  setStarting(false);
+                }
+              })()
+            }
+          >
+            {starting ? "Starting…" : "Start workout"}
+          </button>
+        </section>
+      )}
+      {workouts && workouts.length > 0 && !activeId ? (
+        <section className="stack">
+          <h2 className="section-title">Recent</h2>
+          {workouts.slice(0, 5).map((workout) => (
+            <button
+              type="button"
+              className="card history-card"
+              key={workout.id}
+              onClick={() => setActiveId(workout.id)}
+            >
+              <strong>{formatDateLong(workout.date)}</strong>
+              <span>{workout.title || "Workout"}</span>
+              <span className="muted">
+                {workout.exercises.map((exercise) => exercise.name).join(" · ") ||
+                  "No exercises yet"}
+              </span>
+            </button>
+          ))}
+        </section>
+      ) : null}
+    </main>
+  );
+}
