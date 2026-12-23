@@ -63,6 +63,28 @@ a {
   display: flex;
 }
 
+.page.logging {
+  padding-bottom: 148px;
+}
+
+.session-actions {
+  position: fixed;
+  z-index: 4;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(68px + env(safe-area-inset-bottom));
+  width: min(720px, 100%);
+  padding: 20px 16px 10px;
+  background: linear-gradient(to bottom, transparent, var(--bg) 18px, var(--bg));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.session-actions .hint {
+  text-align: center;
+}
+
 .page-header h1 {
   letter-spacing: -0.03em;
   font-size: 32px;

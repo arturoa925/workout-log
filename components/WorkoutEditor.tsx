@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { DEFAULT_EXERCISES } from "@/lib/exercises";
 import {
   getExerciseCatalog,
@@ -35,13 +42,17 @@ function toDraft(workout: Workout): DraftWorkout {
   };
 }
 
-export function WorkoutEditor({
-  workoutId,
-  onDeleted,
-}: {
-  workoutId: string;
-  onDeleted?: () => void | Promise<void>;
-}) {
+export type WorkoutEditorHandle = {
+  saveNow: () => Promise<boolean>;
+};
+
+export const WorkoutEditor = forwardRef<
+  WorkoutEditorHandle,
+  {
+    workoutId: string;
+    onDeleted?: () => void | Promise<void>;
+  }
+>(function WorkoutEditor({ workoutId, onDeleted }, ref) {
   const [draft, setDraft] = useState<DraftWorkout | null>(null);
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [catalog, setCatalog] = useState<string[]>([...DEFAULT_EXERCISES]);
@@ -51,6 +62,15 @@ export function WorkoutEditor({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const saveTimer = useRef<number | null>(null);
   const latest = useRef<DraftWorkout | null>(null);
+
+  function hasInvalidSets(next: DraftWorkout) {
+    return next.exercises.some(
+      (exercise) =>
+        exercise.sets.some(
+          (set) => set.reps !== "" && parseReps(set.reps) == null,
+        ) || exercise.sets.some((set) => parseWeight(set.weightLbs) === undefined),
+    );
+  }
 
   async function save(next: DraftWorkout) {
     setStatus("Saving…");
@@ -74,11 +94,30 @@ export function WorkoutEditor({
       );
       setStatus("Saved");
       setError("");
+      return true;
     } catch (err) {
       setStatus("Not saved");
       setError(err instanceof Error ? err.message : "Could not save");
+      return false;
     }
   }
+
+  async function saveNow() {
+    if (saveTimer.current) {
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    const next = latest.current;
+    if (!next) return false;
+    if (hasInvalidSets(next)) {
+      setStatus("Not saved");
+      setError("Fix reps and weight before ending this workout.");
+      return false;
+    }
+    return save(next);
+  }
+
+  useImperativeHandle(ref, () => ({ saveNow }));
 
   function queueSave(next: DraftWorkout) {
     setDraft(next);
@@ -376,4 +415,4 @@ export function WorkoutEditor({
       ) : null}
     </div>
   );
-}
+});
